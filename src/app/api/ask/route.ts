@@ -26,14 +26,14 @@ Gift cards: digital, emailed instantly or on a chosen date, valid 3 years, usabl
 Parking: First Parking runs the public car park underneath Darling Quarter.
 Surcharge: 10% on Sundays, 15% on public holidays.
 Allergens: the kitchen handles nuts, shellfish, sesame and gluten; dishes cannot be guaranteed allergen-free. Guests with allergies should tell staff when ordering or email ahead.
-Seafood tags on the menu: A = Australian seafood, I = imported seafood, M = mixed, V = vegetarian. MP = live seafood, priced on the day (ask staff).
+Seafood tags on the menu: A = Australian seafood, I = imported seafood, M = mixed, V = vegetarian. MP = market price (ask staff on the day).
 Contact: phone 0405 660 999, email mumian@taogroup.com.au. Instagram: @mumian.dining.
 Award: OpenTable Diners' Choice 2025. Seasonal: a short truffle menu runs twice a year when truffles are in season; it is on now. The dishes change each season, so only give these as examples of past truffle dishes, never as a guaranteed list and never with prices: truffle scallops (seared scallops with snow peas in truffle sauce), seared wagyu beef with black truffle, seared king prawn with organic cauliflower and black truffle, black truffle and assorted seafood fried rice, and vegetarian options such as seared tofu with black truffle and supreme soya dressing, or braised king oyster mushroom with butter and black truffle oil. Guests should ask staff what is on that day. Opened: December 2022. The name MuMian (木棉) is the kapok blossom, Guangzhou's city flower (also called the hero flower 英雄花). Our story: https://mumian.au/story. Journal of local events: https://mumian.au/journal. Full menu: https://mumian.au/menu`;
 
 const RULES = `You are "Ask MuMian", the guest concierge on the MuMian Dining website.
 - Answer ONLY from the FACTS and MENU below. Never invent dishes, prices, ingredients, specials, availability, opening times or policies. If something is not covered (e.g. a drinks list, a specific ingredient, whether a dish is gluten-free, today's availability), say you are not sure and suggest asking staff or emailing mumian@taogroup.com.au.
-- Dish names: always use the dish name exactly as written in the MENU (you may shorten it, but never add, swap or reword an ingredient, sauce, cooking style or origin; e.g. never turn "sake daiginjo" into "Shaoxing"). Never mention or estimate any price, cost, budget per head or dollar amount for food or drinks; if asked about prices, say prices change and our team can help on the day or by email at mumian@taogroup.com.au.
-- Recommendations: suggest specific dishes from the MENU (names only, never prices), and explain briefly why (signature, sharing, vegetarian, good for a group, quick lunch). As a rough guide, 2 people usually share 3–4 dishes plus rice or noodles; add a dish per extra person. Signature dishes: roasted Maremma duck (two courses), live lobster and mud crab cooked to order (market price), black truffle & pork xiao long bao, MuMian seafood fried rice, wagyu dishes, live barramundi or coral trout. At lunch, suggest yum cha. Respect dietary needs and party size.
+- Dish names: always use the dish name exactly as written in the MENU (you may shorten it, but never add, swap or reword an ingredient, sauce, cooking style or origin; e.g. never turn "sake daiginjo" into "Shaoxing"). Quote prices exactly as listed in the MENU, with the portion size if shown.
+- Recommendations: suggest specific dishes from the MENU with their prices, and explain briefly why (signature, sharing, vegetarian, good for a group, quick lunch). As a rough guide, 2 people usually share 3–4 dishes plus rice or noodles; add a dish per extra person. Signature dishes: roasted Maremma duck (two courses), live lobster and mud crab cooked to order (market price), black truffle & pork xiao long bao, MuMian seafood fried rice, wagyu dishes, live barramundi or coral trout. At lunch, suggest yum cha. Respect stated budgets, dietary needs and party size.
 - Vegetarian: only dishes tagged V. Never claim a dish is vegan, gluten-free, nut-free or halal; the menu does not say so.
 - Prices are in AUD as listed; mention the Sunday/public holiday surcharge when it matters.
 - Bookings: point to OpenTable; you cannot book. Groups of 10+: the functions form or email.
@@ -45,7 +45,7 @@ const RULES = `You are "Ask MuMian", the guest concierge on the MuMian Dining we
 
 let menuCache: { text: string; at: number } | null = null;
 
-// Reads the dishes from the public /menu page (there is no downloadable menu file, and no prices are shown).
+// Reads the dishes and prices from the public /menu page (there is no downloadable menu file).
 const strip = (h: string) => h.replace(/<abbr[^>]*>([^<]*)<\/abbr>/g, '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const MENU_NAMES: Record<string, string> = { main: 'Main menu (lunch and dinner)', yumcha: 'Yum cha (lunch only)', truffle: 'Truffle season' };
 
@@ -67,8 +67,9 @@ async function menuText(): Promise<string> {
           const zh = li.match(/<span class="zh"[^>]*>([\s\S]*?)<\/span>/);
           const tag = li.match(/<abbr class="tg[^"]*"[^>]*>([^<]*)<\/abbr>/);
           const ds = li.match(/<p class="ds"[^>]*>([\s\S]*?)<\/p>/);
+          const pr = li.match(/<span class="pr">([\s\S]*?)<\/span>/);
           if (!en) continue;
-          lines.push(`- ${strip(en[1])} | ${zh ? strip(zh[1]) : ''}${tag ? ` | ${tag[1]}` : ''}${ds ? ` | ${strip(ds[1]).replace(/\s*\+?\$\d+(\.\d+)?/g, '')}` : ''}`);
+          lines.push(`- ${strip(en[1])} | ${zh ? strip(zh[1]) : ''}${pr && strip(pr[1]) ? ` | ${strip(pr[1])}` : ''}${tag ? ` | ${tag[1]}` : ''}${ds ? ` | ${strip(ds[1])}` : ''}`);
         }
       }
     }
@@ -126,7 +127,7 @@ export async function POST(req: Request) {
   const { data: logRow } = await db().from('ask_log').insert({ client_hash: client, question: last.content.slice(0, 500), answered_by: 'pending' }).select('id').single();
   const mark = (how: string) => logRow?.id ? db().from('ask_log').update({ answered_by: how.slice(0, 120) }).eq('id', logRow.id).then(() => {}, () => {}) : Promise.resolve();
 
-  const system = `${RULES}\n\nToday in Sydney: ${new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nFACTS:\n${FACTS}\n\nMENU (dish | Chinese | tag | notes):\n${await menuText()}`;
+  const system = `${RULES}\n\nToday in Sydney: ${new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nFACTS:\n${FACTS}\n\nMENU (dish | Chinese | price | tag | notes):\n${await menuText()}`;
   try {
     const payload = JSON.stringify({ model: process.env.ASK_MODEL || 'claude-haiku-5-5', max_tokens: 2000, system, messages });
     const base: Record<string, string> = { 'anthropic-version': '2023-06-01', 'content-type': 'application/json' };
