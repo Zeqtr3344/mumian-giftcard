@@ -52,7 +52,7 @@ export default async function DepositPage({ params, searchParams }: { params: Pr
           <>
             <h1>Thank you, your booking is secured</h1>
             <p className="lede">We received your {dollars(d.amount_cents)} deposit{d.paid_at ? ` on ${sydneyDate(d.paid_at)}` : ''}. It comes off your bill on the day.</p>
-            <p className="muted">Your {d.invoice_requested ? 'tax invoice' : 'receipt'} has gone to {d.customer_email}. To change or cancel, email <a href={`mailto:${venue.email}`}>{venue.email}</a>.</p>
+            <p className="muted">Your deposit receipt has gone to {d.customer_email}. GST is included in your tax invoice on the day, where the deposit is deducted. To change or cancel, email <a href={`mailto:${venue.email}`}>{venue.email}</a>.</p>
             <a className="btn outline" href={venue.site}>{venue.siteLabel}</a>
           </>
         )}

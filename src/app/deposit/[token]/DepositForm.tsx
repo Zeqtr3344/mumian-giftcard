@@ -39,7 +39,7 @@ export default function DepositForm({ token, amount, venueName, policy, prefill 
       <label className="f" htmlFor="d-email">Email for your receipt<input id="d-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
       <label className="f" htmlFor="d-phone">Mobile<input id="d-phone" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} required /></label>
 
-      <label className="check" htmlFor="d-inv"><input id="d-inv" type="checkbox" checked={invoice} onChange={e => setInvoice(e.target.checked)} /><span>I need a tax invoice with my company details</span></label>
+      <label className="check" htmlFor="d-inv"><input id="d-inv" type="checkbox" checked={invoice} onChange={e => setInvoice(e.target.checked)} /><span>Add my company details to the receipt (for business bookings)</span></label>
       {invoice && (
         <div className="stack inv">
           <label className="f" htmlFor="d-co">Company name<input id="d-co" autoComplete="organization" value={company} onChange={e => setCompany(e.target.value)} /></label>

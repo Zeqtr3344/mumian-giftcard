@@ -22,7 +22,7 @@ export async function GET(req: Request) {
 <h1>${escapeHtml(venue.legalEntity)} · group booking deposit ${depositRef(d)}</h1>
 <p class="n">${escapeHtml(venue.name)}, ${escapeHtml(venue.address)} · ABN ${venue.abn} · ${escapeHtml(venue.email)}</p>
 <h2>Summary for the card issuer</h2>
-<p>The cardholder paid a ${dollars(d.amount_cents)} holding deposit to secure a group booking for ${d.guests} guests on ${e(sydneyDateTime(d.booking_at))}. Before paying, the cardholder ticked a box confirming they had read and agreed to the deposit and cancellation policy below, which was shown in full on the payment page and again on the Stripe checkout page. The same policy was emailed to them with their ${d.invoice_requested ? 'tax invoice' : 'receipt'} straight after payment. Current status: <b>${e(d.status)}</b>${d.closed_reason ? ` (${e(d.closed_reason)})` : ''}.</p>
+<p>The cardholder paid a ${dollars(d.amount_cents)} holding deposit to secure a group booking for ${d.guests} guests on ${e(sydneyDateTime(d.booking_at))}. Before paying, the cardholder ticked a box confirming they had read and agreed to the deposit and cancellation policy below, which was shown in full on the payment page and again on the Stripe checkout page. The same policy was emailed to them with their deposit receipt straight after payment. Current status: <b>${e(d.status)}</b>${d.closed_reason ? ` (${e(d.closed_reason)})` : ''}.</p>
 <h2>Payment</h2><table>
 ${row('Reference', depositRef(d))}
 ${row('Amount', dollars(d.amount_cents))}

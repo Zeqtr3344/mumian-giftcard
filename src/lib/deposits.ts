@@ -14,7 +14,7 @@ export async function logAction(id: string, by: string, action: string, detail?:
   await db().from('deposits').update({ history }).eq('id', id);
 }
 
-/** Runs once when Stripe confirms the payment: customer receipt or tax invoice, team emails and texts. */
+/** Runs once when Stripe confirms the payment: customer deposit receipt, team emails and texts. */
 export async function onDepositPaid(depositId: string, paymentIntent: string, amountTotal: number | null) {
   const { data: d } = await db().from('deposits')
     .update({ status: 'paid', paid_at: new Date().toISOString(), stripe_payment_intent: paymentIntent })
@@ -40,7 +40,7 @@ export async function onDepositPaid(depositId: string, paymentIntent: string, am
     `${who} paid a ${dollars(d.amount_cents)} deposit (${depositRef(d)}).`,
     `Booking: ${bookingLabel(d)}.${d.note ? ` Note: ${d.note}.` : ''}`,
     `Contact: ${d.customer_phone ?? 'no phone'} · ${d.customer_email ?? 'no email'}.`,
-    d.invoice_requested ? `Tax invoice sent to ${d.company_name}${d.company_abn ? `, ABN ${d.company_abn}` : ''}.` : 'Receipt sent to the customer.',
+    d.invoice_requested ? `Receipt sent with company details: ${d.company_name}${d.company_abn ? `, ABN ${d.company_abn}` : ''}. Their tax invoice is the final bill on the day.` : 'Receipt sent to the customer.',
   ]), 'deposit alert');
 
   if (config.depositAlertSms.length) {

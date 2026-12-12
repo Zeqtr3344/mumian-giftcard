@@ -36,9 +36,9 @@ export async function POST(req: Request) {
   const abn = invoice ? cleanText(b.abn, 20).replace(/\D/g, '') : '';
   const address = invoice ? cleanText(b.address, 200) : '';
   if (invoice) {
-    if (!company) return bad('Add the company name for the tax invoice.');
+    if (!company) return bad('Add the company name for the receipt.');
     if (!validAbn(abn)) return bad('That ABN does not look right. It should be 11 digits.');
-    if (!address) return bad('Add the company address for the tax invoice.');
+    if (!address) return bad('Add the company address for the receipt.');
   }
   if (b.agree !== true) return bad('Please read and agree to the deposit and cancellation policy.');
 

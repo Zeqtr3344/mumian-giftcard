@@ -163,7 +163,7 @@ function DepositPanel({ d, onClose, onChanged }: { d: Dep; onClose: () => void; 
       <div className="g2 small">
         <div><span className="muted">Booking</span><br /><b>{when(d.booking_at)} · {d.guests} guests</b>{d.note && <><br />{d.note}</>}</div>
         <div><span className="muted">Customer</span><br /><b>{d.customer_name ?? '—'}</b><br />{d.customer_phone ?? ''}{d.customer_email ? <> · {d.customer_email}</> : null}</div>
-        {d.invoice_requested && <div><span className="muted">Tax invoice to</span><br /><b>{d.company_name}</b><br />ABN {d.company_abn}<br />{d.company_address}</div>}
+        {d.invoice_requested && <div><span className="muted">Company on receipt</span><br /><b>{d.company_name}</b><br />ABN {d.company_abn}<br />{d.company_address}</div>}
         <div><span className="muted">Paid</span><br />{d.paid_at ? when(d.paid_at) : 'Not yet'}{d.policy_agreed_at && <><br /><span className="muted xs">Agreed to policy {when(d.policy_agreed_at)}</span></>}</div>
       </div>
       {d.closed_reason && <p className="small"><span className="muted">Reason:</span> {d.closed_reason}</p>}

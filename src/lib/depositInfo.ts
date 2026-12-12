@@ -35,7 +35,7 @@ export type Deposit = {
 /** Shawn, 12 Dec 2026. Shown on the payment page, saved with each deposit, and repeated in the receipt. */
 export function policyLines(): string[] {
   return [
-    `This is a holding deposit to secure your group booking at ${venue.name}. It is deducted in full from your bill on the day.`,
+    `This is a holding (security) deposit to secure your group booking at ${venue.name}. It is deducted in full from your bill on the day, and GST is shown on that final tax invoice.`,
     '48 hours or more before your booking time: cancel for a full refund, or move your deposit to a new date.',
     'Less than 48 hours before, or if you do not arrive: the deposit is forfeited, as we have already rostered staff and ordered stock for your group. If we are able to fill your booking, we may refund or move the deposit at our discretion.',
     'Fewer guests on the day: no extra charge. The full deposit still comes off your bill.',
@@ -56,9 +56,6 @@ export function sydneyDateTimeToUtc(ymd: string, hm: string): Date {
   const [h, m] = hm.split(':').map(Number);
   return new Date(sydneyMidnight(ymd).getTime() + (h * 60 + m) * 60_000);
 }
-
-/** GST included in a GST-inclusive amount (1/11), in cents. */
-export const gstOf = (cents: number) => Math.round(cents / 11);
 
 export function bookingLabel(d: Pick<Deposit, 'booking_at' | 'guests'>) {
   return `${sydneyDateTime(d.booking_at)} · ${d.guests} guests`;
