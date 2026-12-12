@@ -19,6 +19,14 @@ export const config = {
   get replyTo() { return process.env.REPLY_TO_EMAIL || 'mumian@taogroup.com.au'; },
   /** Optional: a private inbox that gets a short note for every gift card sold. */
   get salesAlertEmail() { return (process.env.SALES_ALERT_EMAIL || '').trim(); },
+  /** Group booking deposits: who is told when a deposit is paid (emails and mobiles, comma-separated). */
+  get depositAlertEmail(): string[] { return (process.env.DEPOSIT_ALERT_EMAIL || 'mumian@taogroup.com.au,shawnren2013@gmail.com').split(',').map(s => s.trim()).filter(Boolean); },
+  get depositAlertSms(): string[] { return (process.env.DEPOSIT_ALERT_SMS || '').split(',').map(s => s.replace(/[^\d+]/g, '')).filter(Boolean); },
+  /** Optional Twilio account for the SMS alert. Without it, deposits still work and only the emails go out. */
+  get twilio() {
+    const sid = (process.env.TWILIO_ACCOUNT_SID || '').trim(), token = (process.env.TWILIO_AUTH_TOKEN || '').trim(), from = (process.env.TWILIO_FROM || '').trim();
+    return sid && token && from ? { sid, token, from } : null;
+  },
   get sessionSecret() { return need('SESSION_SECRET'); },
   get cronSecret() { return need('CRON_SECRET'); },
   get expiryMonths() { return Number(process.env.GIFT_CARD_EXPIRY_MONTHS || 36); },
@@ -38,4 +46,10 @@ export const venue = {
   shortAddress: '1–25 Harbour Street, Darling Quarter',
   booking: 'https://www.opentable.com.au/r/mumian-dining-reservations-sydney?restref=172058&lang=en-AU&ot_source=Restaurant%20website',
   legalEntity: 'Tao Darling Quarter Pty Ltd',
+  short: 'MuMian',
+  siteLabel: 'mumian.au',
+  abn: '43 655 682 410',
+  gstRegistered: true,
+  depositPrefix: 'MM',
+  depositLogo: '/logo-red.png',
 };

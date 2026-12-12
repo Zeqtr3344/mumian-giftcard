@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { PinLogin, post, type Me } from '../staff/PinLogin';
+import Deposits from './Deposits';
 
 type Stats = { cards_active: number; outstanding_cents: number; expired_unused_cents: number; expiring_90d_cents: number; sold_cents: number; sold_30d_cents: number; legacy_cents: number; redeemed_30d_cents: number };
 type Row = { id: string; code: string; source: string; initial_cents: number; balance_cents: number; status: string; issued_at: string; expires_at: string; recipient_name: string | null; recipient_email: string | null; deliver_at: string | null; delivered_at: string | null };
@@ -21,13 +22,13 @@ function stateOf(r: { status: string; expires_at: string; balance_cents: number 
 
 export default function Admin() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [tab, setTab] = useState<'cards' | 'staff'>('cards');
+  const [tab, setTab] = useState<'cards' | 'deposits' | 'staff'>('cards');
   useEffect(() => { fetch('/api/staff/me').then(r => r.json()).then(d => setMe(d.ok ? d : null)).catch(() => setMe(null)); }, []);
 
   return (
     <div className="admin">
       <header className="top"><div className="wrap" style={{ alignItems: 'center' }}>
-        <div className="brand"><img src="/logo-black.png" alt="MūMiān 木棉" width={141} height={44} /><span>GIFT CARD ADMIN</span></div>
+        <div className="brand"><img src="/logo-black.png" alt="MūMiān 木棉" width={141} height={44} /><span>GIFT CARD &amp; DEPOSIT ADMIN</span></div>
         <span style={{ flex: 1 }} />
         {me && <button className="lnk" onClick={async () => { await post('/api/staff/logout'); setMe(null); }}>{me.name} · Log out</button>}
       </div></header>
@@ -39,9 +40,10 @@ export default function Admin() {
           <>
             <div className="tabs" role="tablist">
               <button role="tab" aria-selected={tab === 'cards'} className={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>Gift cards</button>
+              <button role="tab" aria-selected={tab === 'deposits'} className={tab === 'deposits' ? 'on' : ''} onClick={() => setTab('deposits')}>Deposits</button>
               <button role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff</button>
             </div>
-            {tab === 'cards' ? <Dashboard onLoggedOut={() => setMe(null)} /> : <StaffPanel onLoggedOut={() => setMe(null)} />}
+            {tab === 'cards' ? <Dashboard onLoggedOut={() => setMe(null)} /> : tab === 'deposits' ? <Deposits onLoggedOut={() => setMe(null)} /> : <StaffPanel onLoggedOut={() => setMe(null)} />}
           </>
         )}
       </main>

@@ -5,6 +5,8 @@ import { db } from '@/lib/db';
 import { deliverIfDue, sendReceiptEmail, sendStaffAlert } from '@/lib/email';
 import { dollars, formatCode } from '@/lib/util';
 import { stripe } from '@/lib/stripe';
+import { depositRef, onDepositPaid } from '@/lib/deposits';
+import { sendDepositAlert } from '@/lib/email';
 
 export const runtime = 'nodejs';
 
@@ -21,9 +23,35 @@ export async function POST(req: Request) {
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     const s = event.data.object as Stripe.Checkout.Session;
     if (s.payment_status !== 'paid') return Response.json({ received: true });
+    if (s.metadata?.kind === 'deposit' && s.metadata.deposit_id) {
+      await onDepositPaid(s.metadata.deposit_id, String(s.payment_intent ?? ''), s.amount_total);
+      return Response.json({ received: true });
+    }
     const orderId = s.metadata?.order_id;
     if (!orderId) return Response.json({ received: true });
     await fulfil(orderId, s);
+  }
+
+  // Group booking deposits: refunds and disputes.
+  if (event.type === 'charge.refunded' || event.type === 'charge.dispute.created' || event.type === 'radar.early_fraud_warning.created') {
+    const o = event.data.object as { payment_intent?: string | { id: string } | null; refunded?: boolean; amount?: number; reason?: string };
+    const pi = typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id;
+    const { data: dep } = pi ? await db().from('deposits').select('id, deposit_no, amount_cents, customer_name, status').eq('stripe_payment_intent', pi).maybeSingle() : { data: null };
+    if (dep) {
+      if (event.type === 'charge.refunded' && o.refunded) {
+        const { data: changed } = await db().from('deposits').update({ status: 'refunded', refunded_at: new Date().toISOString() }).eq('id', dep.id).neq('status', 'refunded').select('id').maybeSingle();
+        if (changed) await alertDeposit(`Deposit refunded: ${dollars(dep.amount_cents)}, ${dep.customer_name ?? ''}`, [`Deposit ${depositRef(dep)} (${dollars(dep.amount_cents)}) was fully refunded to the customer's card.`]);
+      } else if (event.type === 'charge.dispute.created') {
+        await db().from('deposits').update({ status: 'disputed' }).eq('id', dep.id);
+        await alertDeposit(`ACTION NEEDED: deposit disputed with the bank (${depositRef(dep)})`, [
+          `${dep.customer_name ?? 'The customer'} has disputed the ${dollars(dep.amount_cents)} deposit ${depositRef(dep)} with their bank (reason: ${o.reason ?? 'not given'}).`,
+          'Open admin → Deposits, find this deposit and press "Dispute evidence". Print it to PDF and upload it in Stripe → Payments → Disputes before the deadline, with any cancellation emails from the customer.',
+        ]);
+      } else if (event.type === 'radar.early_fraud_warning.created') {
+        await alertDeposit(`Fraud warning on deposit ${depositRef(dep)}`, [`The card's bank has warned that the ${dollars(dep.amount_cents)} deposit ${depositRef(dep)} may have been paid with a stolen card. Please check the booking with the customer, and consider refunding it in admin → Deposits to avoid a chargeback fee.`]);
+      }
+      return Response.json({ received: true });
+    }
   }
 
   if (event.type === 'charge.refunded') {
@@ -169,4 +197,8 @@ async function voidCardForOrder(orderId: string, reason: string): Promise<{ code
 
 async function alert(subject: string, lines: string[]) {
   try { await sendStaffAlert(subject, lines); } catch (e) { console.error('Staff alert failed', subject, e); }
+}
+
+async function alertDeposit(subject: string, lines: string[]) {
+  try { await sendDepositAlert(subject, lines); } catch (e) { console.error('Deposit alert failed', subject, e); }
 }

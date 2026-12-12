@@ -3,7 +3,8 @@ import { Resend } from 'resend';
 import { cardState, cardUrl } from './cards';
 import { config, venue } from './config';
 import { db, GiftCard } from './db';
-import { dollars, escapeHtml, formatCode, sydneyDate } from './util';
+import { dollars, escapeHtml, formatCode, sydneyDate, sydneyDateTime } from './util';
+import { depositRef, gstOf, policyLines, type Deposit } from './depositInfo';
 
 let resend: Resend | null = null;
 const client = () => (resend ??= new Resend(config.resendKey));
@@ -24,7 +25,7 @@ function toText(html: string): string {
     .join('\n').trim();
 }
 
-type Mail = { from: string; to: string; replyTo: string; subject: string; html: string };
+type Mail = { from: string; to: string | string[]; replyTo: string; subject: string; html: string };
 const send = (m: Mail) => client().emails.send({ ...m, text: toText(m.html) });
 
 // Colours and type from the approved MuMian gift card design.
@@ -308,5 +309,62 @@ export async function sendStaffAlert(subject: string, lines: string[], to: strin
 <tr><td style="padding:6px 22px 24px;font-family:${FONT};font-size:16px;line-height:1.6;color:#3E3431">${lines.map(l => `<p style="margin:0 0 12px">${escapeHtml(l)}</p>`).join('')}
 <p style="margin:12px 0 0"><a href="${config.appUrl}/admin" style="color:${C.red}">Open gift card admin</a> · <a href="https://dashboard.stripe.com/payments" style="color:${C.red}">Stripe payments</a></p></td></tr>`, subject);
   const { error } = await send({ from: config.fromEmail, to, replyTo: config.replyTo, subject: `[Gift cards] ${subject}`, html });
+  if (error) throw new Error(error.message);
+}
+
+/* ---------- Group booking deposits ---------- */
+
+/** Receipt, or a tax invoice with the customer's company details when they asked for one. Restates the cancellation policy. */
+export async function sendDepositReceipt(d: Deposit) {
+  if (!d.customer_email) return;
+  const inv = d.invoice_requested;
+  const gst = venue.gstRegistered ? gstOf(d.amount_cents) : 0;
+  const row = (k: string, v: string, strong = false) => `<tr>
+    <td style="padding:7px 0;font-family:${FONT};font-size:14px;color:${C.mute};vertical-align:top;width:42%">${k}</td>
+    <td style="padding:7px 0;font-family:${FONT};font-size:${strong ? 17 : 15}px;${strong ? 'font-weight:700;' : ''}color:${C.ink};text-align:right">${v}</td></tr>`;
+  const billTo = inv
+    ? [escapeHtml(d.company_name ?? ''), d.company_abn ? `ABN ${escapeHtml(d.company_abn)}` : '', escapeHtml(d.company_address ?? ''), `Attn: ${escapeHtml(d.customer_name ?? '')}`].filter(Boolean).join('<br>')
+    : escapeHtml(d.customer_name ?? '');
+  const title = inv ? 'Tax invoice' : 'Deposit receipt';
+  const html = shell(`
+${banner(`${title}<br><span style="font-size:18px">Your group booking is secured</span>`)}
+<tr><td style="padding:24px 22px 4px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.soft}">
+  Hi ${escapeHtml(d.customer_name ?? 'there')}, thank you for your deposit. We look forward to welcoming your group. The full deposit comes off your bill on the day.
+</td></tr>
+<tr><td style="padding:16px 22px 0">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${C.line};border-bottom:1px solid ${C.line}">
+    ${row(inv ? 'Invoice number' : 'Receipt number', depositRef(d))}
+    ${row('Date paid', sydneyDate(d.paid_at ?? new Date()))}
+    ${row('From', `${escapeHtml(venue.legalEntity)}<br>ABN ${venue.abn}<br>${escapeHtml(venue.address)}`)}
+    ${row(inv ? 'Bill to' : 'Paid by', billTo)}
+    ${row('Booking', escapeHtml(sydneyDateTime(d.booking_at)) + `<br>${d.guests} guests`)}
+    ${d.note ? row('Details', escapeHtml(d.note)) : ''}
+    ${row('Description', `Deposit for group booking at ${escapeHtml(venue.name)}`)}
+    ${venue.gstRegistered ? row('GST included', dollars(gst)) : ''}
+    ${row(venue.gstRegistered ? 'Total paid (incl. GST)' : 'Total paid', dollars(d.amount_cents), true)}
+  </table>
+  <div style="font-family:${FONT};font-size:13px;color:${C.mute};padding-top:8px">Paid by card. ${inv ? 'This tax invoice is issued for a deposit towards your meal.' : 'Need a tax invoice instead? Reply to this email with your company name and ABN.'}</div>
+</td></tr>
+<tr><td style="padding:26px 22px 6px">
+  ${sectionTitle('DEPOSIT AND CANCELLATION POLICY')}
+  <div style="font-family:${FONT};font-size:14px;line-height:1.6;color:${C.soft}">${policyLines().map(l => `<p style="margin:0 0 8px">${escapeHtml(l)}</p>`).join('')}</div>
+  <div style="font-family:${FONT};font-size:13px;color:${C.mute};padding-top:4px">You agreed to this policy on ${d.policy_agreed_at ? escapeHtml(sydneyDateTime(d.policy_agreed_at)) : 'payment'}.</div>
+</td></tr>
+<tr><td style="padding:20px 22px 24px">${button(`mailto:${venue.email}?subject=${encodeURIComponent(`Booking ${depositRef(d)}`)}`, 'Contact us about this booking', false)}</td></tr>
+${footer()}`, `${title} ${depositRef(d)} · ${dollars(d.amount_cents)}`);
+  const { error } = await send({
+    from: config.fromEmail, to: d.customer_email, replyTo: venue.email,
+    subject: `${title} ${depositRef(d)} · ${venue.name} group booking`, html,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Notice to the team when a deposit is paid, refunded or disputed (DEPOSIT_ALERT_EMAIL). */
+export async function sendDepositAlert(subject: string, lines: string[]) {
+  const html = shell(`
+<tr><td style="padding:22px 22px 6px;font-family:${FONT};font-size:13px;letter-spacing:2px;font-weight:700;color:${C.red}">${escapeHtml(venue.short.toUpperCase())} · GROUP BOOKING DEPOSIT</td></tr>
+<tr><td style="padding:6px 22px 24px;font-family:${FONT};font-size:16px;line-height:1.6;color:#2B2622">${lines.map(l => `<p style="margin:0 0 12px">${escapeHtml(l)}</p>`).join('')}
+<p style="margin:12px 0 0"><a href="${config.appUrl}/admin" style="color:${C.red}">Open admin · Deposits</a> · <a href="https://dashboard.stripe.com/payments" style="color:${C.red}">Stripe payments</a></p></td></tr>`, subject);
+  const { error } = await send({ from: config.fromEmail, to: config.depositAlertEmail, replyTo: config.replyTo, subject: `[Deposit] ${subject}`, html });
   if (error) throw new Error(error.message);
 }
