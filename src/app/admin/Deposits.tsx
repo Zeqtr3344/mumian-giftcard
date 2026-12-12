@@ -22,6 +22,17 @@ const sydYmdHm = (iso: string) => {
   return [d.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }), d.toLocaleTimeString('en-GB', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit' })];
 };
 
+/** Copies text. Falls back to the old selection method where the clipboard API is blocked (some in-app browsers). */
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); document.body.removeChild(ta); return ok;
+  } catch { return false; }
+}
+
 export default function Deposits({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [rows, setRows] = useState<Dep[]>([]);
   const [q, setQ] = useState('');
@@ -120,16 +131,17 @@ function NewDeposit({ onMade, onCancel }: { onMade: (d: Dep) => void; onCancel: 
 function LinkReady({ d, onClose }: { d: Dep; onClose: () => void }) {
   const [copied, setCopied] = useState('');
   const msg = `Hi${d.customer_name ? ` ${d.customer_name}` : ''}, thank you for your group booking on ${when(d.booking_at)} for ${d.guests} guests. To secure it, please pay the ${money(d.amount_cents)} deposit here: ${d.url}`;
-  const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied('Select and copy the text below'); } };
+  const copy = async (text: string, what: string) => setCopied((await copyText(text)) ? what : 'Copy did not work here: press and hold the link to copy it, or tap Open link');
   return (
     <div className="sheet">
       <h2>Payment link ready · {d.ref}</h2>
       <p className="small">Send this to the customer by text, WhatsApp, WeChat or email.</p>
-      <div className="reveal" style={{ wordBreak: 'break-all' }}>{d.url}</div>
+      <div className="reveal" style={{ wordBreak: 'break-all', userSelect: 'all' }}><a href={d.url} target="_blank" rel="noopener">{d.url}</a></div>
       <div className="bar">
         <button className="btn sm" onClick={() => copy(d.url, 'Link copied')}>Copy link</button>
         <button className="btn outline sm" onClick={() => copy(msg, 'Message copied')}>Copy message with link</button>
         {typeof navigator !== 'undefined' && 'share' in navigator && <button className="btn outline sm" onClick={() => navigator.share({ text: msg }).catch(() => {})}>Share…</button>}
+        <a className="btn ghost sm" href={d.url} target="_blank" rel="noopener">Open link</a>
         <button className="btn ghost sm" onClick={onClose}>Done</button>
       </div>
       {copied && <p className="ok-msg small">{copied}</p>}
@@ -155,7 +167,7 @@ function DepositPanel({ d, onClose, onChanged }: { d: Dep; onClose: () => void; 
     setBusy(false);
     if (r.ok) { setMode('none'); setReason(''); setMsg('Saved'); onChanged(); } else setMsg(r.error || 'Could not save');
   }
-  const copy = async () => { try { await navigator.clipboard.writeText(d.url); setMsg('Link copied'); } catch { setMsg(d.url); } };
+  const copy = async () => setMsg((await copyText(d.url)) ? 'Link copied' : d.url);
 
   return (
     <div className="sheet">
